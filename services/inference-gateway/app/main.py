@@ -1,4 +1,5 @@
 import base64
+import importlib.util
 import json
 import logging
 import time
@@ -199,8 +200,6 @@ async def ingest_document(req: IngestDocumentRequest):
         status="INDEXED",
     )
 
-
-import importlib.util
 
 if importlib.util.find_spec("multipart") or importlib.util.find_spec("python_multipart"):
     @app.post(
