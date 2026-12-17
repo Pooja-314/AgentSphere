@@ -1,6 +1,8 @@
 import http from 'http';
 import { logger } from './lib/logger';
 import { checkRedisHealth, startBullWorkers } from './queues/workerQueue';
+import { runRedisDiagnostics } from './diagnostics/redisDiagnostics';
+import { safeRedisErrorFields } from './lib/redisErrorLog';
 
 const workers = startBullWorkers();
 const workerPort = Number(process.env.PORT || process.env.WORKER_HEALTH_PORT || 4001);
@@ -31,6 +33,12 @@ healthServer.listen(workerPort, '0.0.0.0', () => {
     { workerCount: workers.length, healthPort: workerPort },
     'AgentSphere background worker service started'
   );
+  // TEMPORARY Redis connectivity diagnostic (REDIS_DIAGNOSTICS=true). Remove after troubleshooting.
+  if (process.env.REDIS_DIAGNOSTICS === 'true') {
+    runRedisDiagnostics(process.env.REDIS_URL || '').catch((err) =>
+      logger.warn(safeRedisErrorFields(err), '[REDIS DIAGNOSTIC] aborted unexpectedly')
+    );
+  }
 });
 
 const heartbeat = setInterval(() => {

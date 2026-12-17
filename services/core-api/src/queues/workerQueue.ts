@@ -2,6 +2,7 @@ import { Queue, Worker, Job } from 'bullmq';
 import IORedis from 'ioredis';
 import { env } from '../config/env';
 import { logger } from '../lib/logger';
+import { safeRedisErrorFields } from '../lib/redisErrorLog';
 
 let redisConnection: IORedis | null = null;
 let ingestionQueue: Queue | null = null;
@@ -17,7 +18,7 @@ export function getRedisConnection(): IORedis | null {
       retryStrategy: (times) => (times > 5 ? Math.min(times * 500, 5000) : Math.min(times * 200, 2000)),
     });
     redisConnection.on('error', (err) => {
-      logger.warn({ err: err.message }, 'Redis connection error (retrying with backoff)');
+      logger.warn(safeRedisErrorFields(err), 'Redis connection error (retrying with backoff)');
     });
   }
   return redisConnection;
@@ -37,6 +38,7 @@ export function getQueues() {
         removeOnFail: 200,
       },
     });
+    ingestionQueue.on('error', (err) => logger.warn(safeRedisErrorFields(err), 'BullMQ queue error'));
   }
   if (!executionQueue) {
     executionQueue = new Queue('agentsphere-executions', {
@@ -48,6 +50,7 @@ export function getQueues() {
         removeOnFail: 200,
       },
     });
+    executionQueue.on('error', (err) => logger.warn(safeRedisErrorFields(err), 'BullMQ queue error'));
   }
   return { ingestionQueue, executionQueue };
 }
@@ -73,8 +76,7 @@ export async function enqueueIdempotentJob(
     ]);
     return { queued: true, mode: 'bullmq' };
   } catch (err) {
-    // Message only: ioredis errors carry the failed command, e.g. AUTH <password>.
-    logger.warn({ err: (err as Error).message, jobId }, 'BullMQ enqueue failed; using inline resilient fallback');
+    logger.warn({ ...safeRedisErrorFields(err), jobId }, 'BullMQ enqueue failed; using inline resilient fallback');
     return { queued: true, mode: 'inline-fallback' };
   }
 }
@@ -109,6 +111,11 @@ export function startBullWorkers() {
     },
     { connection, concurrency: 4 }
   );
+
+  // Without an 'error' listener BullMQ console.error()s the raw error, including AUTH command args.
+  for (const w of [ingestionWorker, executionWorker]) {
+    w.on('error', (err) => logger.warn(safeRedisErrorFields(err), 'BullMQ worker error'));
+  }
 
   return [ingestionWorker, executionWorker];
 }
