@@ -5,6 +5,8 @@ let prismaInstance: PrismaClient | null = null;
 
 export function getPrisma(): PrismaClient {
   if (!prismaInstance) {
+    // directUrl (owner role) is only for `prisma migrate`; runtime services get DATABASE_URL alone.
+    process.env.DIRECT_URL ||= process.env.DATABASE_URL;
     prismaInstance = new PrismaClient({
       log: env.nodeEnv === 'development' ? ['warn', 'error'] : ['error'],
     });

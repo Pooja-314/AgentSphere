@@ -2,7 +2,7 @@
 
 AgentSphere is a full-stack, multi-tenant AI SaaS platform enabling organizations to independently build, govern, execute, and audit intelligent AI agents with strict tenant isolation, versioned prompts, allowlisted tools, RAG knowledge pipelines, human-in-the-loop approvals, and transactional usage quotas.
 
-Built to run **100% locally at zero cost** with an offline deterministic AI provider, optional Google Gemini API integration, PostgreSQL 16 + RLS, Redis/BullMQ, Qdrant vector storage, and Docker Compose.
+Built to run **100% locally at zero cost** with an offline deterministic AI provider, optional Google Gemini API integration, PostgreSQL 16 + RLS, Redis/BullMQ, pgvector vector storage in PostgreSQL, and Docker Compose.
 
 ## Architecture Overview
 
@@ -10,12 +10,12 @@ Built to run **100% locally at zero cost** with an offline deterministic AI prov
 flowchart TD
   UI[Next.js 15 Enterprise Frontend] --> NGINX[Nginx Reverse Proxy]
   NGINX --> API[Express Core API :4000]
-  API --> PG[(PostgreSQL 16 + RLS)]
+  API --> PG[(PostgreSQL 16 + RLS + pgvector)]
   API --> REDIS[(Redis + BullMQ)]
   REDIS --> WORKER[BullMQ Worker Service]
   API --> GW[FastAPI Inference & RAG Gateway :8000]
   WORKER --> GW
-  GW --> QDRANT[(Qdrant Vector Store)]
+  GW --> PG
   GW --> ROUTER[Provider Router: Timeout / Retry / Circuit Breaker / Fallback]
   ROUTER --> GEMINI[Google Gemini Adapter - Optional]
   ROUTER --> MOCK[Deterministic Offline Mock Provider]

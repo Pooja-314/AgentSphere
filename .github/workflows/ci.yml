@@ -38,6 +38,41 @@ jobs:
       - run: pytest services/inference-gateway/tests -v
       - run: python evals/run_evals.py
 
+  pgvector-integration:
+    name: Prisma Migrations, RLS & pgvector Integration
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: ci_owner
+          POSTGRES_PASSWORD: ci_owner_pw
+          POSTGRES_DB: agentsphere
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U ci_owner" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      OWNER_URL: postgresql://ci_owner:ci_owner_pw@localhost:5432/agentsphere
+      APP_URL: postgresql://agentsphere_app:ci_app_pw@localhost:5432/agentsphere
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: psql "$OWNER_URL" -c "CREATE ROLE agentsphere_app LOGIN PASSWORD 'ci_app_pw' NOSUPERUSER NOBYPASSRLS"
+      - run: npm --prefix services/core-api ci || npm --prefix services/core-api install
+      - run: DATABASE_URL="$OWNER_URL" DIRECT_URL="$OWNER_URL" npx --prefix services/core-api prisma migrate deploy --schema services/core-api/prisma/schema.prisma
+      - run: psql "$OWNER_URL" -v ON_ERROR_STOP=1 -f services/core-api/prisma/rls_neon.sql
+      - run: test "$(psql "$OWNER_URL" -Atc "select count(*) from pg_class where relrowsecurity and relforcerowsecurity and relnamespace='public'::regnamespace")" = 27
+      - run: pip install -r services/inference-gateway/requirements.txt
+      - run: pytest services/inference-gateway/tests -v
+        env:
+          TEST_VECTOR_DATABASE_URL: ${{ env.APP_URL }}
+          TEST_VECTOR_OWNER_URL: ${{ env.OWNER_URL }}
+
   frontend:
     name: Next.js Frontend Lint, Typecheck, Unit Tests & Build
     runs-on: ubuntu-latest
@@ -55,7 +90,7 @@ jobs:
   docker-build:
     name: Validate Docker Compose & Build Images
     runs-on: ubuntu-latest
-    needs: [core-api, inference-gateway, frontend]
+    needs: [core-api, inference-gateway, pgvector-integration, frontend]
     steps:
       - uses: actions/checkout@v4
       - run: docker compose config --quiet

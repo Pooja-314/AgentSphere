@@ -137,6 +137,7 @@ model Organization {
   knowledgeSources    KnowledgeSource[]
   documents           Document[]
   documentChunks      DocumentChunk[]
+  documentVectors     DocumentVector[]
   ingestionJobs       IngestionJob[]
   workflows           WorkflowDefinition[]
   workflowVersions    WorkflowVersion[]
@@ -453,6 +454,28 @@ model DocumentChunk {
   @@unique([documentId, chunkIndex])
   @@index([organizationId, documentId])
   @@map("document_chunks")
+}
+
+// pgvector store written/read by the inference gateway (replaces Qdrant).
+// Created by migration 20261217000000_pgvector_document_vectors (extension, HNSW index, RLS).
+model DocumentVector {
+  id                String                     @map("id")
+  organizationId    String                     @map("organization_id") @db.Uuid
+  knowledgeSourceId String                     @map("knowledge_source_id")
+  documentId        String                     @map("document_id")
+  chunkIndex        Int                        @map("chunk_index")
+  filename          String
+  content           String
+  metadata          Json                       @default("{}")
+  embedding         Unsupported("vector(384)")
+  createdAt         DateTime                   @default(now()) @map("created_at")
+
+  organization      Organization               @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@id([organizationId, id])
+  @@index([organizationId, documentId])
+  @@index([organizationId, knowledgeSourceId])
+  @@map("document_vectors")
 }
 
 model IngestionJob {

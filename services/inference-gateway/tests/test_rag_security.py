@@ -83,15 +83,15 @@ async def test_cross_tenant_vector_retrieval_isolation():
 
 
 @pytest.mark.anyio
-async def test_require_qdrant_fails_clearly_without_silent_memory_fallback(monkeypatch):
-    """In cloud production mode (REQUIRE_QDRANT=true), missing QDRANT_URL must return 503."""
-    monkeypatch.setattr(settings, "require_qdrant", True)
-    monkeypatch.setattr(settings, "qdrant_url", "")
+async def test_require_pgvector_fails_clearly_without_silent_memory_fallback(monkeypatch):
+    """In cloud production mode (REQUIRE_PGVECTOR=true), missing DATABASE_URL must return 503."""
+    monkeypatch.setattr(settings, "require_pgvector", True)
+    monkeypatch.setattr(settings, "database_url", "")
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         res = await client.post(
             "/v1/retrieval/search",
             headers=AUTH_HEADERS,
-            json={"tenant_id": "tenant-a", "query": "test cloud qdrant enforcement", "top_k": 3},
+            json={"tenant_id": "tenant-a", "query": "test cloud pgvector enforcement", "top_k": 3},
         )
         assert res.status_code == 503
-        assert res.json()["error"]["code"] == "QDRANT_UNAVAILABLE"
+        assert res.json()["error"]["code"] == "VECTOR_STORE_UNAVAILABLE"

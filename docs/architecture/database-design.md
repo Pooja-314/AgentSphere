@@ -14,5 +14,5 @@
 
 ## 2. Tenant Isolation & Concurrency Controls
 1. **Composite Tenant-Aware Foreign Keys**: Core tenant entities declare `@@unique([id, organizationId])` so child tables (e.g., `AgentVersion`, `Document`, `ExecutionStep`, `ApprovalRequest`) reference `(parentId, organizationId)`—making cross-tenant foreign-key linking structurally impossible at the database layer.
-2. **PostgreSQL Row-Level Security (RLS)**: `services/core-api/prisma/rls_policies.sql` enables RLS on all 26 tenant-scoped tables, enforcing `organization_id = current_setting('app.current_tenant_id', true)::uuid` inside `withTenantTransaction`.
+2. **PostgreSQL Row-Level Security (RLS)**: `services/core-api/prisma/rls_neon.sql` enables RLS on all 27 tenant-scoped tables, enforcing `organization_id = current_setting('app.current_tenant_id', true)::uuid` inside `withTenantTransaction`.
 3. **Concurrency-Safe Accounting & Approvals**: Quota reservations (`quota:<orgId>`) and human approvals (`approval:<id>`) execute under serialized locks/transactions so concurrent requests cannot bypass daily execution/spend limits or double-execute approved side effects.

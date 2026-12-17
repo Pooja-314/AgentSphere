@@ -63,10 +63,18 @@ export async function enqueueIdempotentJob(
     return { queued: true, mode: 'inline-fallback' };
   }
   try {
-    await target.add(queueType, payload, { jobId });
+    // maxRetriesPerRequest:null makes ioredis wait forever while Valkey is down; don't hang the request.
+    await Promise.race([
+      // BullMQ 5 rejects custom job ids containing ':'.
+      target.add(queueType, payload, { jobId: jobId.replace(/:/g, '_') }),
+      new Promise((_, reject) =>
+        setTimeout(() => reject(new Error('BullMQ enqueue timed out')), 5000).unref()
+      ),
+    ]);
     return { queued: true, mode: 'bullmq' };
   } catch (err) {
-    logger.warn({ err, jobId }, 'BullMQ enqueue failed; using inline resilient fallback');
+    // Message only: ioredis errors carry the failed command, e.g. AUTH <password>.
+    logger.warn({ err: (err as Error).message, jobId }, 'BullMQ enqueue failed; using inline resilient fallback');
     return { queued: true, mode: 'inline-fallback' };
   }
 }

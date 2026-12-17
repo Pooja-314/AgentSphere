@@ -35,6 +35,11 @@ app = FastAPI(
 )
 
 
+@app.on_event("shutdown")
+async def close_vector_store() -> None:
+    await vector_store.close()
+
+
 @app.middleware("http")
 async def correlation_logging_middleware(request: Request, call_next):
     corr_id = request.headers.get("x-correlation-id") or str(uuid.uuid4())
@@ -95,10 +100,12 @@ async def health():
 @app.get("/ready")
 async def ready():
     providers = await provider_router.health_all()
-    healthy = any(p.status == "healthy" for p in providers)
+    vector_db = await vector_store.ping()
+    healthy = any(p.status == "healthy" for p in providers) and vector_db != "unavailable"
     return {
         "status": "ready" if healthy else "degraded",
         "providers": [p.model_dump() for p in providers],
+        "vector_store": vector_db,
     }
 
 
@@ -154,9 +161,6 @@ async def ingest_document(req: IngestDocumentRequest):
     )
     if not extracted:
         raise DocumentValidationError("No extractable text found in document.", "EMPTY_TEXT")
-
-    # Idempotent re-indexing: remove existing vectors for (tenant_id, document_id) first
-    await vector_store.delete_document_vectors(req.tenant_id, req.document_id)
 
     chunks = chunk_text(
         extracted,

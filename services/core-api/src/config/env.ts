@@ -11,6 +11,11 @@ export const env = {
     | 'prisma'
     | 'memory',
   redisUrl: process.env.REDIS_URL || '',
+  // Comma-separated allowed browser origins; empty reflects any origin (local dev).
+  corsOrigins: (process.env.CORS_ORIGINS || '')
+    .split(',')
+    .map((o) => o.trim().replace(/\/$/, ''))
+    .filter(Boolean),
   inferenceGatewayUrl: process.env.INFERENCE_GATEWAY_URL || 'http://localhost:8000',
   serviceAuthToken:
     process.env.SERVICE_AUTH_TOKEN || 'agentsphere_internal_service_token_change_me',

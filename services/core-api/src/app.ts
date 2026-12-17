@@ -22,7 +22,7 @@ export function createApp() {
   app.use(helmet());
   app.use(
     cors({
-      origin: true,
+      origin: env.corsOrigins.length > 0 ? env.corsOrigins : true,
       credentials: true,
     })
   );

@@ -13,12 +13,6 @@ services:
       - edge
     ports:
       - "127.0.0.1:6399:6379"
-  qdrant:
-    networks:
-      - internal
-      - edge
-    ports:
-      - "127.0.0.1:6349:6333"
   frontend:
     build:
       args:

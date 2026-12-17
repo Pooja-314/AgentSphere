@@ -1,24 +1,17 @@
 """
 AgentSphere RAG & 4-Format Document Pipeline Evaluation Suite (Phase 2).
-Tests PDF, DOCX, TXT, and Markdown ingestion, live Qdrant vector storage,
+Tests PDF, DOCX, TXT, and Markdown ingestion, tenant vector storage (pgvector when DATABASE_URL is set),
 citation correctness, empty-result handling, vector deletion, and cross-tenant isolation.
 """
 import asyncio
 import base64
 import io
-import os
 import sys
 import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "services" / "inference-gateway"))
-
-# Point to live local Qdrant if available
-if os.getenv("QDRANT_URL"):
-    pass
-else:
-    os.environ["QDRANT_URL"] = "http://127.0.0.1:6349"
 
 from httpx import ASGITransport, AsyncClient  # noqa: E402
 from app.config import settings  # noqa: E402
