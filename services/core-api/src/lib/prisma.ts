@@ -30,16 +30,20 @@ export type PrismaTx = Omit<
  */
 export async function withTenantTransaction<T>(
   organizationId: string,
-  fn: (tx: PrismaTx) => Promise<T>
+  fn: (tx: PrismaTx) => Promise<T>,
+  client?: PrismaClient
 ): Promise<T> {
-  const prisma = getPrisma();
-  return prisma.$transaction(async (tx: PrismaTx) => {
-    await tx.$executeRawUnsafe(
-      `SELECT set_config('app.current_tenant_id', $1, true)`,
-      organizationId
-    );
-    return fn(tx);
-  });
+  const prisma = client ?? getPrisma();
+  return prisma.$transaction(
+    async (tx: PrismaTx) => {
+      await tx.$executeRawUnsafe(
+        `SELECT set_config('app.current_tenant_id', $1, true)`,
+        organizationId
+      );
+      return fn(tx);
+    },
+    { maxWait: 10000, timeout: 15000 }
+  );
 }
 
 /**

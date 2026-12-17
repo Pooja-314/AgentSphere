@@ -3,6 +3,7 @@ from typing import Any
 import httpx
 from app.config import settings
 from app.documents.embeddings import EMBEDDING_DIM
+from app.providers.base import ProviderError
 
 
 def cosine_similarity(a: list[float], b: list[float]) -> float:
@@ -36,11 +37,18 @@ class TenantVectorStore:
 
     async def _ensure_qdrant_collection(self) -> bool:
         if not settings.qdrant_url:
+            if settings.require_qdrant:
+                raise ProviderError(
+                    "Qdrant Cloud is required in cloud production mode (QDRANT_URL is not configured).",
+                    code="QDRANT_UNAVAILABLE",
+                    retryable=False,
+                    status_code=503,
+                )
             return False
-        if self._qdrant_available is False:
+        if self._qdrant_available is False and not settings.require_qdrant:
             return False
         try:
-            async with httpx.AsyncClient(timeout=2.0) as client:
+            async with httpx.AsyncClient(timeout=3.0) as client:
                 r = await client.get(
                     f"{settings.qdrant_url}/collections/{self.collection_name}",
                     headers=self._headers(),
@@ -54,9 +62,25 @@ class TenantVectorStore:
                     json={"vectors": {"size": EMBEDDING_DIM, "distance": "Cosine"}},
                 )
                 self._qdrant_available = create.status_code in (200, 201)
+                if not self._qdrant_available and settings.require_qdrant:
+                    raise ProviderError(
+                        f"Failed to initialize Qdrant collection (HTTP {create.status_code}).",
+                        code="QDRANT_UNAVAILABLE",
+                        retryable=True,
+                        status_code=503,
+                    )
                 return bool(self._qdrant_available)
-        except Exception:
+        except ProviderError:
+            raise
+        except Exception as exc:
             self._qdrant_available = False
+            if settings.require_qdrant:
+                raise ProviderError(
+                    f"Qdrant Cloud unreachable in required mode: {type(exc).__name__}",
+                    code="QDRANT_UNAVAILABLE",
+                    retryable=True,
+                    status_code=503,
+                ) from exc
             return False
 
     async def upsert_chunks(

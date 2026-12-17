@@ -1,0 +1,107 @@
+# ==============================================================================
+# AgentSphere Render Blueprint (Hybrid Cloud Deployment)
+# External Managed Data Services:
+#   - Neon PostgreSQL 16 (DATABASE_URL as agentsphere_app pooled; DIRECT_URL as neondb_owner)
+#   - Upstash Redis Free Tier (REDIS_URL via rediss:// TLS for BullMQ)
+#   - Qdrant Cloud Free Tier (QDRANT_URL + QDRANT_API_KEY, REQUIRE_QDRANT=true)
+# Zero secrets committed: all sensitive values use `sync: false`.
+# ==============================================================================
+
+services:
+  - type: web
+    name: agentsphere-inference-gateway
+    runtime: docker
+    rootDir: services/inference-gateway
+    dockerfilePath: ./Dockerfile
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: OFFLINE_DEMO_MODE
+        value: "true"
+      - key: DEFAULT_MODEL_PROVIDER
+        value: mock
+      - key: DEFAULT_MODEL_ID
+        value: agentsphere-mock-v1
+      - key: REQUIRE_QDRANT
+        value: "true"
+      - key: SERVICE_AUTH_TOKEN
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: QDRANT_URL
+        sync: false
+      - key: QDRANT_API_KEY
+        sync: false
+
+  - type: web
+    name: agentsphere-core-api
+    runtime: docker
+    rootDir: services/core-api
+    dockerfilePath: ./Dockerfile
+    plan: free
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATA_BACKEND
+        value: prisma
+      - key: OFFLINE_DEMO_MODE
+        value: "true"
+      - key: DATABASE_URL
+        sync: false
+      - key: DIRECT_URL
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: INFERENCE_GATEWAY_URL
+        sync: false
+      - key: SERVICE_AUTH_TOKEN
+        sync: false
+      - key: JWT_ACCESS_SECRET
+        sync: false
+      - key: JWT_REFRESH_SECRET
+        sync: false
+      - key: ENCRYPTION_KEY
+        sync: false
+
+  # BullMQ Background Worker hosted with lightweight /health HTTP server.
+  # NOTE: Render does NOT provide free `type: worker` services. Hosting as a free
+  # `type: web` service sleeps after 15m of HTTP inactivity (see Free-Tier Feasibility
+  # Assessment in NEON_DEPLOYMENT_REMEDIATION_REPORT.md). For 24/7 uninterrupted queue
+  # processing, switch to `type: worker` on Render Starter ($7/mo).
+  - type: web
+    name: agentsphere-worker
+    runtime: docker
+    rootDir: services/core-api
+    dockerfilePath: ./Dockerfile
+    dockerCommand: node dist/worker.js
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: DIRECT_URL
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: INFERENCE_GATEWAY_URL
+        sync: false
+      - key: SERVICE_AUTH_TOKEN
+        sync: false
+
+  - type: web
+    name: agentsphere-frontend
+    runtime: docker
+    rootDir: services/frontend
+    dockerfilePath: ./Dockerfile
+    plan: free
+    healthCheckPath: /login
+    envVars:
+      - key: HOSTNAME
+        value: "0.0.0.0"
+      - key: NEXT_PUBLIC_API_URL
+        sync: false

@@ -15,6 +15,7 @@ class Settings(BaseModel):
     qdrant_url: str = os.getenv("QDRANT_URL", "")
     qdrant_api_key: str = os.getenv("QDRANT_API_KEY", "")
     qdrant_collection_prefix: str = os.getenv("QDRANT_COLLECTION_PREFIX", "agentsphere")
+    require_qdrant: bool = os.getenv("REQUIRE_QDRANT", "false").lower() == "true"
     embedding_provider: str = os.getenv("EMBEDDING_PROVIDER", "local-deterministic")
     embedding_model: str = os.getenv("EMBEDDING_MODEL", "all-MiniLM-L6-v2")
     max_upload_size_bytes: int = int(os.getenv("MAX_UPLOAD_SIZE_MB", "10")) * 1024 * 1024

@@ -99,6 +99,7 @@ services:
       OFFLINE_DEMO_MODE: ${OFFLINE_DEMO_MODE:-true}
       DATA_BACKEND: ${DATA_BACKEND:-prisma}
       DATABASE_URL: postgresql://${POSTGRES_USER:-agentsphere}:${POSTGRES_PASSWORD:-agentsphere_dev_password_change_me}@postgres:5432/${POSTGRES_DB:-agentsphere}?schema=public
+      DIRECT_URL: postgresql://${POSTGRES_USER:-agentsphere}:${POSTGRES_PASSWORD:-agentsphere_dev_password_change_me}@postgres:5432/${POSTGRES_DB:-agentsphere}?schema=public
       REDIS_URL: redis://:${REDIS_PASSWORD:-agentsphere_redis_dev_password}@redis:6379/0
       INFERENCE_GATEWAY_URL: http://inference-gateway:8000
       SERVICE_AUTH_TOKEN: ${SERVICE_AUTH_TOKEN:-agentsphere_internal_service_token_change_me}
@@ -142,6 +143,7 @@ services:
     environment:
       NODE_ENV: ${NODE_ENV:-production}
       DATABASE_URL: postgresql://${POSTGRES_USER:-agentsphere}:${POSTGRES_PASSWORD:-agentsphere_dev_password_change_me}@postgres:5432/${POSTGRES_DB:-agentsphere}?schema=public
+      DIRECT_URL: postgresql://${POSTGRES_USER:-agentsphere}:${POSTGRES_PASSWORD:-agentsphere_dev_password_change_me}@postgres:5432/${POSTGRES_DB:-agentsphere}?schema=public
       REDIS_URL: redis://:${REDIS_PASSWORD:-agentsphere_redis_dev_password}@redis:6379/0
       INFERENCE_GATEWAY_URL: http://inference-gateway:8000
       SERVICE_AUTH_TOKEN: ${SERVICE_AUTH_TOKEN:-agentsphere_internal_service_token_change_me}

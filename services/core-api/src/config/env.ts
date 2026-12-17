@@ -3,9 +3,10 @@ dotenv.config();
 
 export const env = {
   nodeEnv: process.env.NODE_ENV || 'development',
-  port: Number(process.env.CORE_API_PORT || 4000),
+  port: Number(process.env.PORT || process.env.CORE_API_PORT || 4000),
   offlineDemoMode: (process.env.OFFLINE_DEMO_MODE ?? 'true') === 'true',
   databaseUrl: process.env.DATABASE_URL || '',
+  directUrl: process.env.DIRECT_URL || process.env.DATABASE_URL || '',
   dataBackend: (process.env.DATA_BACKEND || (process.env.DATABASE_URL ? 'prisma' : 'memory')) as
     | 'prisma'
     | 'memory',

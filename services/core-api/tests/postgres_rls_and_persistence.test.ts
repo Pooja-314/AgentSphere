@@ -1,9 +1,12 @@
 import { PrismaClient } from '@prisma/client';
+import { Queue, Worker } from 'bullmq';
+import IORedis from 'ioredis';
 import request from 'supertest';
 import { v4 as uuidv4 } from 'uuid';
 import { createApp } from '../src/app';
 import { disconnectPrisma, getPrisma } from '../src/lib/prisma';
 import { DEMO_IDS, store } from '../src/store/dataStore';
+import { pgRepo } from '../src/store/postgresPersistence';
 
 const RUN_PG_TESTS =
   process.env.DATA_BACKEND === 'prisma' && Boolean(process.env.DATABASE_URL);
@@ -270,5 +273,98 @@ describePg('PostgreSQL Persistence (Tests 1-10) & Non-Superuser RLS Verification
         );
       })
     ).rejects.toThrow(/row-level security policy/i);
+
+    // 6. Cross-tenant UPDATE and DELETE as Tenant A targeting Tenant B affect 0 rows
+    const crossUpdateCount = await rlsAppPrisma.$transaction(async (tx) => {
+      await tx.$executeRawUnsafe(
+        `SELECT set_config('app.current_tenant_id', $1, true)`,
+        DEMO_IDS.orgAcme
+      );
+      return tx.$executeRawUnsafe(
+        `UPDATE agents SET name = 'Tampered By Tenant A' WHERE id = $1::uuid`,
+        DEMO_IDS.agentGlobexRd
+      );
+    });
+    expect(crossUpdateCount).toBe(0);
+
+    const crossDeleteCount = await rlsAppPrisma.$transaction(async (tx) => {
+      await tx.$executeRawUnsafe(
+        `SELECT set_config('app.current_tenant_id', $1, true)`,
+        DEMO_IDS.orgAcme
+      );
+      return tx.$executeRawUnsafe(
+        `DELETE FROM agents WHERE id = $1::uuid`,
+        DEMO_IDS.agentGlobexRd
+      );
+    });
+    expect(crossDeleteCount).toBe(0);
+  });
+
+  it('RLS STARTUP HYDRATION: syncOrHydrateStore hydrates both tenants cleanly when connected AS non-superuser agentsphere_app under FORCE RLS', async () => {
+    store.agents.clear();
+    store.documents.clear();
+    expect(store.agents.size).toBe(0);
+
+    // Hydrate directly through rlsAppPrisma (agentsphere_app, NOSUPERUSER, NOBYPASSRLS, FORCE RLS)
+    await pgRepo.syncOrHydrateStore(store, rlsAppPrisma);
+
+    const acmeAgents = Array.from(store.agents.values()).filter(
+      (a) => a.organizationId === DEMO_IDS.orgAcme
+    );
+    const globexAgents = Array.from(store.agents.values()).filter(
+      (a) => a.organizationId === DEMO_IDS.orgGlobex
+    );
+    expect(acmeAgents.length).toBeGreaterThanOrEqual(2);
+    expect(globexAgents.length).toBeGreaterThanOrEqual(1);
+
+    // Verify API-level tenant isolation still holds immediately after agentsphere_app restart hydration
+    const acmeFetchGlobex = await request(app)
+      .get(`/api/v1/agents/${DEMO_IDS.agentGlobexRd}`)
+      .set('Authorization', `Bearer ${acmeToken}`)
+      .set('X-Organization-Id', DEMO_IDS.orgAcme);
+    expect(acmeFetchGlobex.status).toBe(404);
+  });
+
+  it('BULLMQ / REDIS INTEGRATION: enqueues idempotent tenant-scoped job and processes via BullMQ Worker', async () => {
+    const redisUrl = process.env.TEST_REDIS_URL || process.env.REDIS_URL;
+    if (!redisUrl) return;
+
+    const conn = new IORedis(redisUrl, { maxRetriesPerRequest: null, enableReadyCheck: false });
+    const queueName = `agentsphere-test-${Date.now()}`;
+    const queue = new Queue(queueName, { connection: conn });
+
+    const processed: Array<{ jobId: string; tenantId: string }> = [];
+    let resolveDone!: () => void;
+    const done = new Promise<void>((resolve) => {
+      resolveDone = resolve;
+    });
+
+    const worker = new Worker(
+      queueName,
+      async (job) => {
+        processed.push({ jobId: String(job.id), tenantId: String(job.data.tenantId) });
+        resolveDone();
+        return { ok: true };
+      },
+      { connection: conn }
+    );
+
+    const idemId = `idem-${uuidv4()}`;
+    await queue.add('test-job', { tenantId: DEMO_IDS.orgAcme }, { jobId: idemId });
+    // Duplicate jobId must be deduplicated by BullMQ
+    await queue.add('test-job', { tenantId: DEMO_IDS.orgAcme }, { jobId: idemId });
+
+    await Promise.race([
+      done,
+      new Promise((_, reject) => setTimeout(() => reject(new Error('BullMQ worker timeout')), 8000)),
+    ]);
+
+    expect(processed.length).toBe(1);
+    expect(processed[0].tenantId).toBe(DEMO_IDS.orgAcme);
+
+    await worker.close();
+    await queue.obliterate({ force: true });
+    await queue.close();
+    await conn.quit();
   });
 });

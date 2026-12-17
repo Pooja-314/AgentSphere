@@ -1,4 +1,4 @@
-import { Prisma } from '@prisma/client';
+import { Prisma, PrismaClient } from '@prisma/client';
 import { env } from '../config/env';
 import { Errors } from '../lib/errors';
 import { logger } from '../lib/logger';
@@ -919,9 +919,9 @@ export const pgRepo = {
     apiKeys: Map<string, ApiKeyRecord>;
     auditLogs: AuditLogRecord[];
     releaseRecords: Map<string, ReleaseRecord>;
-  }): Promise<void> {
-    if (!isPgEnabled()) return;
-    const prisma = getPrisma();
+  }, clientOverride?: PrismaClient): Promise<void> {
+    if (!isPgEnabled() && !clientOverride) return;
+    const prisma = clientOverride ?? getPrisma();
 
     // Ensure model providers exist
     await prisma.modelProvider.upsert({
@@ -1010,61 +1010,114 @@ export const pgRepo = {
     storeRef.auditLogs = [];
     storeRef.releaseRecords.clear();
 
-    const [
-      users,
-      orgs,
-      members,
-      refreshTokens,
-      agents,
-      agentVersions,
-      prompts,
-      promptVersions,
-      tools,
-      ksList,
-      docs,
-      chunks,
-      workflows,
-      wfSteps,
-      executions,
-      execSteps,
-      execEvents,
-      approvals,
-      approvalEvents,
-      quotas,
-      subs,
-      bills,
-      usages,
-      apiKeys,
-      audits,
-      releases,
-    ] = await Promise.all([
+    // 1. Read non-RLS global/identity tables
+    const [users, orgs, members, refreshTokens, audits] = await Promise.all([
       prisma.user.findMany(),
       prisma.organization.findMany(),
       prisma.organizationMember.findMany(),
       prisma.refreshToken.findMany(),
-      prisma.agent.findMany(),
-      prisma.agentVersion.findMany(),
-      prisma.prompt.findMany(),
-      prisma.promptVersion.findMany(),
-      prisma.toolRegistry.findMany(),
-      prisma.knowledgeSource.findMany(),
-      prisma.document.findMany(),
-      prisma.documentChunk.findMany(),
-      prisma.workflowDefinition.findMany(),
-      prisma.workflowStep.findMany(),
-      prisma.execution.findMany(),
-      prisma.executionStep.findMany(),
-      prisma.executionEvent.findMany(),
-      prisma.approvalRequest.findMany(),
-      prisma.approvalEvent.findMany(),
-      prisma.usageQuota.findMany(),
-      prisma.subscription.findMany(),
-      prisma.billingRecord.findMany(),
-      prisma.tokenUsage.findMany(),
-      prisma.apiKey.findMany(),
       prisma.auditLog.findMany({ orderBy: { createdAt: 'desc' }, take: 500 }),
-      prisma.releaseRecord.findMany(),
     ]);
+
+    // 2. Hydrate every tenant-scoped table STRICTLY inside withTenantTransaction(org.id)
+    //    so SET LOCAL app.current_tenant_id is enforced for agentsphere_app under FORCE RLS.
+    const agents: Awaited<ReturnType<typeof prisma.agent.findMany>> = [];
+    const agentVersions: Awaited<ReturnType<typeof prisma.agentVersion.findMany>> = [];
+    const prompts: Awaited<ReturnType<typeof prisma.prompt.findMany>> = [];
+    const promptVersions: Awaited<ReturnType<typeof prisma.promptVersion.findMany>> = [];
+    const tools: Awaited<ReturnType<typeof prisma.toolRegistry.findMany>> = [];
+    const ksList: Awaited<ReturnType<typeof prisma.knowledgeSource.findMany>> = [];
+    const docs: Awaited<ReturnType<typeof prisma.document.findMany>> = [];
+    const chunks: Awaited<ReturnType<typeof prisma.documentChunk.findMany>> = [];
+    const workflows: Awaited<ReturnType<typeof prisma.workflowDefinition.findMany>> = [];
+    const wfSteps: Awaited<ReturnType<typeof prisma.workflowStep.findMany>> = [];
+    const executions: Awaited<ReturnType<typeof prisma.execution.findMany>> = [];
+    const execSteps: Awaited<ReturnType<typeof prisma.executionStep.findMany>> = [];
+    const execEvents: Awaited<ReturnType<typeof prisma.executionEvent.findMany>> = [];
+    const approvals: Awaited<ReturnType<typeof prisma.approvalRequest.findMany>> = [];
+    const approvalEvents: Awaited<ReturnType<typeof prisma.approvalEvent.findMany>> = [];
+    const quotas: Awaited<ReturnType<typeof prisma.usageQuota.findMany>> = [];
+    const subs: Awaited<ReturnType<typeof prisma.subscription.findMany>> = [];
+    const bills: Awaited<ReturnType<typeof prisma.billingRecord.findMany>> = [];
+    const usages: Awaited<ReturnType<typeof prisma.tokenUsage.findMany>> = [];
+    const apiKeys: Awaited<ReturnType<typeof prisma.apiKey.findMany>> = [];
+    const releases: Awaited<ReturnType<typeof prisma.releaseRecord.findMany>> = [];
+
+    for (const org of orgs) {
+      await withTenantTransaction(
+        org.id,
+        async (tx) => {
+          const [
+            orgAgents,
+            orgAgentVersions,
+            orgPrompts,
+            orgPromptVersions,
+            orgTools,
+            orgKs,
+            orgDocs,
+            orgChunks,
+            orgWorkflows,
+            orgWfSteps,
+            orgExecutions,
+            orgExecSteps,
+            orgExecEvents,
+            orgApprovals,
+            orgApprovalEvents,
+            orgQuotas,
+            orgSubs,
+            orgBills,
+            orgUsages,
+            orgApiKeys,
+            orgReleases,
+          ] = await Promise.all([
+            tx.agent.findMany(),
+            tx.agentVersion.findMany(),
+            tx.prompt.findMany(),
+            tx.promptVersion.findMany(),
+            tx.toolRegistry.findMany(),
+            tx.knowledgeSource.findMany(),
+            tx.document.findMany(),
+            tx.documentChunk.findMany(),
+            tx.workflowDefinition.findMany(),
+            tx.workflowStep.findMany(),
+            tx.execution.findMany(),
+            tx.executionStep.findMany(),
+            tx.executionEvent.findMany(),
+            tx.approvalRequest.findMany(),
+            tx.approvalEvent.findMany(),
+            tx.usageQuota.findMany(),
+            tx.subscription.findMany(),
+            tx.billingRecord.findMany(),
+            tx.tokenUsage.findMany(),
+            tx.apiKey.findMany(),
+            tx.releaseRecord.findMany(),
+          ]);
+
+          agents.push(...orgAgents);
+          agentVersions.push(...orgAgentVersions);
+          prompts.push(...orgPrompts);
+          promptVersions.push(...orgPromptVersions);
+          tools.push(...orgTools);
+          ksList.push(...orgKs);
+          docs.push(...orgDocs);
+          chunks.push(...orgChunks);
+          workflows.push(...orgWorkflows);
+          wfSteps.push(...orgWfSteps);
+          executions.push(...orgExecutions);
+          execSteps.push(...orgExecSteps);
+          execEvents.push(...orgExecEvents);
+          approvals.push(...orgApprovals);
+          approvalEvents.push(...orgApprovalEvents);
+          quotas.push(...orgQuotas);
+          subs.push(...orgSubs);
+          bills.push(...orgBills);
+          usages.push(...orgUsages);
+          apiKeys.push(...orgApiKeys);
+          releases.push(...orgReleases);
+        },
+        prisma
+      );
+    }
 
     for (const u of users) {
       storeRef.users.set(u.id, {

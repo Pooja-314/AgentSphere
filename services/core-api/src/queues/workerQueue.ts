@@ -13,10 +13,11 @@ export function getRedisConnection(): IORedis | null {
     redisConnection = new IORedis(env.redisUrl, {
       maxRetriesPerRequest: null,
       enableReadyCheck: false,
-      retryStrategy: (times) => (times > 3 ? null : Math.min(times * 200, 2000)),
+      ...(env.redisUrl.startsWith('rediss://') ? { tls: {} } : {}),
+      retryStrategy: (times) => (times > 5 ? Math.min(times * 500, 5000) : Math.min(times * 200, 2000)),
     });
     redisConnection.on('error', (err) => {
-      logger.warn({ err: err.message }, 'Redis connection error (falling back gracefully)');
+      logger.warn({ err: err.message }, 'Redis connection error (retrying with backoff)');
     });
   }
   return redisConnection;
