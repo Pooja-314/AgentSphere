@@ -10,15 +10,43 @@ AUTH_HEADERS = {"X-Service-Token": settings.service_auth_token}
 
 
 def _make_minimal_docx(text: str) -> bytes:
+    """Creates a deterministic, structurally valid OOXML .docx document in memory."""
     buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w") as zf:
-        zf.writestr(
-            "word/document.xml",
-            f'<?xml version="1.0" encoding="UTF-8"?>'
-            f'<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
-            f"<w:body><w:p><w:r><w:t>{text}</w:t></w:r></w:p></w:body></w:document>",
-        )
-    return buf.getvalue()
+    try:
+        import docx  # type: ignore
+
+        doc = docx.Document()
+        doc.add_paragraph(text)
+        doc.save(buf)
+        return buf.getvalue()
+    except ImportError:
+        with zipfile.ZipFile(buf, "w") as zf:
+            zf.writestr(
+                "[Content_Types].xml",
+                '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+                '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+                '<Default Extension="xml" ContentType="application/xml"/>'
+                '<Override PartName="/word/document.xml" '
+                'ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
+                "</Types>",
+            )
+            zf.writestr(
+                "_rels/.rels",
+                '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                '<Relationship Id="rId1" '
+                'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" '
+                'Target="word/document.xml"/>'
+                "</Relationships>",
+            )
+            zf.writestr(
+                "word/document.xml",
+                f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                f'<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+                f"<w:body><w:p><w:r><w:t>{text}</w:t></w:r></w:p></w:body></w:document>",
+            )
+        return buf.getvalue()
 
 
 @pytest.mark.anyio
@@ -107,3 +135,28 @@ async def test_reject_unsupported_file_type_and_corrupt_pdf():
         )
         assert bad_pdf.status_code == 400
         assert bad_pdf.json()["error"]["code"] == "CORRUPT_PDF"
+
+
+@pytest.mark.anyio
+async def test_reject_malformed_docx_returns_validation_error():
+    """Malformed ZIP archive with .docx extension must return HTTP 400 DOCX_EXTRACTION_FAILED."""
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("not_a_docx.txt", "missing OOXML package structure")
+    malformed_docx = buf.getvalue()
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        res = await client.post(
+            "/v1/documents/ingest",
+            headers=AUTH_HEADERS,
+            json={
+                "tenant_id": "tenant-acme",
+                "knowledge_source_id": "ks-acme-1",
+                "document_id": "doc-malformed-docx",
+                "filename": "broken.docx",
+                "mime_type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                "content_base64": base64.b64encode(malformed_docx).decode("ascii"),
+            },
+        )
+        assert res.status_code == 400
+        assert res.json()["error"]["code"] == "DOCX_EXTRACTION_FAILED"

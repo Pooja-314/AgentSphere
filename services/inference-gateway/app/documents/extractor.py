@@ -26,10 +26,7 @@ def extract_text(filename: str, content_bytes: bytes) -> str:
     if ext == ".docx":
         try:
             import docx  # type: ignore
-
-            doc = docx.Document(io.BytesIO(content_bytes))
-            paragraphs = [p.text for p in doc.paragraphs if p.text.strip()]
-            return normalize_text("\n\n".join(paragraphs))
+            from docx.opc.exceptions import PackageNotFoundError  # type: ignore
         except ImportError:
             # Pure-stdlib DOCX XML fallback when python-docx is not installed locally
             try:
@@ -42,11 +39,35 @@ def extract_text(filename: str, content_bytes: bytes) -> str:
                     for p in root.findall(".//w:p", ns)
                 ]
                 return normalize_text("\n\n".join(p for p in paras if p.strip()))
-            except Exception as exc:
+            except (zipfile.BadZipFile, KeyError, ET.ParseError, ValueError) as exc:
                 raise DocumentValidationError(
                     f"Failed to parse DOCX content: {type(exc).__name__}",
                     "DOCX_EXTRACTION_FAILED",
                 ) from exc
+
+        parse_errors: tuple[type[BaseException], ...] = (
+            PackageNotFoundError,
+            zipfile.BadZipFile,
+            KeyError,
+            ValueError,
+            ET.ParseError,
+        )
+        try:
+            from lxml.etree import XMLSyntaxError  # type: ignore
+
+            parse_errors = (*parse_errors, XMLSyntaxError)
+        except ImportError:
+            pass
+
+        try:
+            doc = docx.Document(io.BytesIO(content_bytes))
+            paragraphs = [p.text for p in doc.paragraphs if p.text.strip()]
+            return normalize_text("\n\n".join(paragraphs))
+        except parse_errors as exc:
+            raise DocumentValidationError(
+                f"Failed to parse DOCX content: {type(exc).__name__}",
+                "DOCX_EXTRACTION_FAILED",
+            ) from exc
 
     if ext == ".pdf":
         try:
