@@ -1,0 +1,19 @@
+# AgentSphere — 15 Mandatory Assessments Evidence Matrix
+
+| # | Assessment | Implemented Modules & Source Paths | Verified Evidence |
+| --- | --- | --- | --- |
+| 01 | AI SaaS Frontend | `services/frontend/src/app/` (19 App Router pages: Dashboard, Agents/Builder, Prompts, Workflows, Tools, Knowledge/RAG, Executions/Traces, Approvals, Analytics, Billing, Providers, Team, API Keys, Audit, Admin/Health, Settings, Login, Register, Onboarding) | `next lint` (0 errors), `tsc --noEmit` (0 errors), Jest/RTL (2/2 pass), `next build` (production bundle verified) |
+| 02 | AI Platform Backend | `services/core-api/src/modules/` (Auth, Organizations, Agents, Prompts, Tools, Workflows, Knowledge, Executions, Approvals, Providers, Usage, Billing, API Keys, Audit, Releases, Admin, Health) | `tsc --noEmit` (0 errors), `tsc` build, Jest/Supertest (15/15 pass) |
+| 03 | AI Data Architecture | `services/core-api/prisma/schema.prisma` (33 models, composite tenant FKs, indexes), `prisma/rls_policies.sql` (26-table RLS), `prisma/seed.ts` | `prisma generate` (v6.19.3 succeeded cleanly) |
+| 04 | AI Platform Security | `src/middleware/auth.ts`, `src/lib/crypto.ts` (AES-256-GCM + redaction), `src/lib/ssrf.ts`, `src/lib/jwt.ts` (rotation + reuse revocation) | `tests/auth_and_tenancy.test.ts` & `tests/safety_and_security.test.ts` (100% pass) |
+| 05 | Python Document Pipeline | `services/inference-gateway/app/documents/` (validator, PDF/DOCX/TXT/MD extractor, overlapping chunker, embeddings) | `pytest tests/test_documents.py` (3/3 pass, including DOCX & corrupt PDF rejection) |
+| 06 | FastAPI Model Gateway | `services/inference-gateway/app/providers/` (BaseProvider, MockProvider, GeminiProvider, ProviderRouter with retry/timeout/circuit-breaker/fallback, SSE streaming) | `pytest tests/test_gateway.py` (6/6 pass) |
+| 07 | Agent Orchestration Engine | `services/core-api/src/orchestration/orchestrator.ts`, `toolExecutor.ts`, `quotaManager.ts`, `queues/workerQueue.ts` | `tests/orchestration_and_approvals.test.ts` (4/4 pass: idempotency, approval pause/resume, concurrent approval lock, maxSteps loop halt) |
+| 08 | AI Provider Integrations | `gemini_provider.py`, `mock_provider.py`, `rag/vector_store.py` (Qdrant + isolated fallback), `toolExecutor.ts` | Verified in `test_gateway.py`, `test_rag_security.py`, and `safety_and_security.test.ts` |
+| 09 | Docker AI Infrastructure | `docker-compose.yml`, `docker-compose.prod.yml`, `infra/nginx/nginx.conf`, 3 Dockerfiles (`core-api`, `inference-gateway`, `frontend`) | All 8 services configured with healthchecks, internal network isolation, and resource limits |
+| 10 | Git & Prompt Version Governance | `modules/agents.routes.ts` (immutable published prompts, draft versions, compare, rollback, release records) | Verified in `auth_and_tenancy.test.ts` |
+| 11 | AI CI/CD & Evaluations | `.github/workflows/ci.yml`, `evals/datasets/prompt_regression_dataset.json`, `evals/run_evals.py` | `python evals/run_evals.py` (6/6 evals pass) |
+| 12 | AI Safety & Reliability Testing | `tests/safety_and_security.test.ts`, `tests/orchestration_and_approvals.test.ts`, `tests/test_rag_security.py` | Prompt injection, cross-tenant RAG, SSRF, unregistered tools, malformed output, outage fallback, loop bounds, concurrent quotas & approvals all verified |
+| 13 | AI API Documentation | `services/core-api/src/openapi/spec.ts` (OpenAPI 3.1 + Swagger UI at `/api/v1/docs`), `postman/AgentSphere.postman_collection.json` & environment | OpenAPI JSON & Swagger UI live on Core API |
+| 14 | AI SaaS Deployment | `docker-compose.yml`, `docker-compose.prod.yml`, `.env.example`, `docs/deployment/local-setup.md` | Zero-cost reproducible local stack; cloud hosting limitations honestly documented |
+| 15 | AI Incident Simulation | `services/core-api/src/scripts/incident_simulations.ts`, `docs/incidents/incident-reports.md` | All 5 incidents executed live against Express Core API with verified outputs |

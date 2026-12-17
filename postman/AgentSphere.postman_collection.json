@@ -1,0 +1,162 @@
+{
+  "info": {
+    "name": "AgentSphere Enterprise AI SaaS API v1",
+    "_postman_id": "a1b2c3d4-1111-4111-8111-agentsphere01",
+    "description": "Complete Postman collection for AgentSphere multi-tenant AI platform APIs.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [{ "key": "token", "value": "{{accessToken}}", "type": "string" }]
+  },
+  "item": [
+    {
+      "name": "System Health",
+      "item": [
+        { "name": "Health Check", "request": { "method": "GET", "url": "{{baseUrl}}/health" } },
+        { "name": "Readiness Check", "request": { "method": "GET", "url": "{{baseUrl}}/ready" } }
+      ]
+    },
+    {
+      "name": "Authentication",
+      "item": [
+        {
+          "name": "Login (Acme Owner)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"owner@acme.demo\",\n  \"password\": \"DemoPass123!\"\n}" },
+            "url": "{{baseUrl}}/auth/login"
+          }
+        },
+        {
+          "name": "Rotate Refresh Token",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"refreshToken\": \"{{refreshToken}}\"\n}" },
+            "url": "{{baseUrl}}/auth/refresh"
+          }
+        },
+        { "name": "Current Profile", "request": { "method": "GET", "url": "{{baseUrl}}/auth/me" } }
+      ]
+    },
+    {
+      "name": "Agents & Prompt Governance",
+      "item": [
+        {
+          "name": "List Agents",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "X-Organization-Id", "value": "{{organizationId}}" }],
+            "url": "{{baseUrl}}/agents"
+          }
+        },
+        {
+          "name": "Create Agent",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Organization-Id", "value": "{{organizationId}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"SRE Helper Agent\",\n  \"systemInstructions\": \"Assist with runbooks and safe calculations.\",\n  \"modelProvider\": \"mock\",\n  \"maxSteps\": 6\n}"
+            },
+            "url": "{{baseUrl}}/agents"
+          }
+        },
+        {
+          "name": "List Prompts",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "X-Organization-Id", "value": "{{organizationId}}" }],
+            "url": "{{baseUrl}}/prompts"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Tools, Knowledge & RAG",
+      "item": [
+        {
+          "name": "List Registered Tools",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "X-Organization-Id", "value": "{{organizationId}}" }],
+            "url": "{{baseUrl}}/tools"
+          }
+        },
+        {
+          "name": "Execute Calculator Tool",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Organization-Id", "value": "{{organizationId}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"toolSlug\": \"calculator\",\n  \"arguments\": { \"expression\": \"(120 + 80) * 3\" }\n}" },
+            "url": "{{baseUrl}}/tools/execute"
+          }
+        },
+        {
+          "name": "RAG Knowledge Retrieval",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Organization-Id", "value": "{{organizationId}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"query\": \"Priority 1 incident SLA refund approval\",\n  \"topK\": 5\n}" },
+            "url": "{{baseUrl}}/knowledge/retrieve"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Executions, Approvals & Usage",
+      "item": [
+        {
+          "name": "Start Agent Execution",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Organization-Id", "value": "{{organizationId}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"agentId\": \"33330001-1111-4111-8111-111111111111\",\n  \"message\": \"Create ticket for critical P1 production outage\",\n  \"idempotencyKey\": \"postman-demo-001\"\n}"
+            },
+            "url": "{{baseUrl}}/executions"
+          }
+        },
+        {
+          "name": "List Pending Approvals",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "X-Organization-Id", "value": "{{organizationId}}" }],
+            "url": "{{baseUrl}}/approvals?status=PENDING"
+          }
+        },
+        {
+          "name": "Usage Summary & Quotas",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "X-Organization-Id", "value": "{{organizationId}}" }],
+            "url": "{{baseUrl}}/usage/summary"
+          }
+        },
+        {
+          "name": "Simulated Billing & Invoices",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "X-Organization-Id", "value": "{{organizationId}}" }],
+            "url": "{{baseUrl}}/billing"
+          }
+        }
+      ]
+    }
+  ]
+}

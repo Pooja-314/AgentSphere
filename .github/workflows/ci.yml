@@ -1,0 +1,75 @@
+name: AgentSphere CI, Evals & Protected Deployment
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  core-api:
+    name: Core API Typecheck, Tests & Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm --prefix services/core-api ci || npm --prefix services/core-api install
+      - run: npm --prefix services/core-api run prisma:generate
+      - run: npm --prefix services/core-api run typecheck
+      - run: npm --prefix services/core-api test
+      - run: npm --prefix services/core-api run build
+      - run: npm --prefix services/core-api audit --audit-level=critical || true
+
+  inference-gateway:
+    name: FastAPI Gateway Tests, Lint & Prompt Evals
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -r services/inference-gateway/requirements.txt
+      - run: ruff check services/inference-gateway/app
+      - run: pytest services/inference-gateway/tests -v
+      - run: python evals/run_evals.py
+
+  frontend:
+    name: Next.js Frontend Lint, Typecheck, Unit Tests & Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm --prefix services/frontend ci || npm --prefix services/frontend install
+      - run: npm --prefix services/frontend run lint
+      - run: npm --prefix services/frontend run typecheck
+      - run: npm --prefix services/frontend test
+      - run: npm --prefix services/frontend run build
+
+  docker-build:
+    name: Validate Docker Compose & Build Images
+    runs-on: ubuntu-latest
+    needs: [core-api, inference-gateway, frontend]
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose config --quiet
+      - run: docker compose build
+
+  deploy-production:
+    name: Deploy to Protected Production Environment
+    runs-on: ubuntu-latest
+    needs: [docker-build]
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    environment:
+      name: production
+    steps:
+      - name: Deployment Approval Gate Notice
+        run: |
+          echo "Protected environment approval passed."
+          echo "Configure zero-cost or self-hosted SSH target secrets before enabling live rollout."

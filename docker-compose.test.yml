@@ -1,0 +1,25 @@
+# Local integration-test & non-conflicting host-port override (binds to 127.0.0.1 ONLY)
+# Usage: CORE_API_PORT=4090 FRONTEND_PORT=3090 NGINX_PORT=8090 docker-compose -f docker-compose.yml -f docker-compose.test.yml up -d
+services:
+  postgres:
+    networks:
+      - internal
+      - edge
+    ports:
+      - "127.0.0.1:5449:5432"
+  redis:
+    networks:
+      - internal
+      - edge
+    ports:
+      - "127.0.0.1:6399:6379"
+  qdrant:
+    networks:
+      - internal
+      - edge
+    ports:
+      - "127.0.0.1:6349:6333"
+  frontend:
+    build:
+      args:
+        NEXT_PUBLIC_API_URL: http://localhost:8090/api/v1

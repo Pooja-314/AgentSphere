@@ -1,0 +1,106 @@
+export const openApiSpec = {
+  openapi: '3.1.0',
+  info: {
+    title: 'AgentSphere Enterprise AI SaaS API',
+    version: '1.0.0',
+    description:
+      'Multi-tenant REST API for AI Agent orchestration, prompt governance, secure tool registry, RAG knowledge management, human approvals, usage quotas, and billing simulation.',
+  },
+  servers: [
+    { url: 'http://localhost:4000/api/v1', description: 'Local Core API' },
+    { url: 'http://localhost:8080/api/v1', description: 'Nginx Reverse Proxy' },
+  ],
+  components: {
+    securitySchemes: {
+      bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
+      apiKeyAuth: { type: 'apiKey', in: 'header', name: 'X-API-Key' },
+    },
+    parameters: {
+      OrganizationHeader: {
+        name: 'X-Organization-Id',
+        in: 'header',
+        required: false,
+        description: 'Target tenant UUID (always validated server-side against user membership)',
+        schema: { type: 'string', format: 'uuid' },
+      },
+    },
+  },
+  security: [{ bearerAuth: [] }, { apiKeyAuth: [] }],
+  paths: {
+    '/health': { get: { tags: ['System'], summary: 'Liveness probe', responses: { '200': { description: 'OK' } } } },
+    '/ready': { get: { tags: ['System'], summary: 'Readiness probe', responses: { '200': { description: 'Ready' } } } },
+    '/auth/register': { post: { tags: ['Auth'], summary: 'Register user and optional organization', responses: { '201': { description: 'Created' } } } },
+    '/auth/login': { post: { tags: ['Auth'], summary: 'Authenticate with email and password', responses: { '200': { description: 'Tokens issued' } } } },
+    '/auth/refresh': { post: { tags: ['Auth'], summary: 'Rotate refresh token (revokes family on reuse)', responses: { '200': { description: 'Rotated' } } } },
+    '/auth/logout': { post: { tags: ['Auth'], summary: 'Revoke refresh session(s)', responses: { '200': { description: 'Logged out' } } } },
+    '/auth/me': { get: { tags: ['Auth'], summary: 'Current user profile, memberships, and active sessions', responses: { '200': { description: 'Profile' } } } },
+    '/organizations': {
+      get: { tags: ['Organizations'], summary: 'List user organizations', responses: { '200': { description: 'List' } } },
+      post: { tags: ['Organizations'], summary: 'Create organization', responses: { '201': { description: 'Created' } } },
+    },
+    '/organizations/members': { get: { tags: ['Organizations'], summary: 'List organization members and invitations', responses: { '200': { description: 'Members' } } } },
+    '/organizations/invitations': { post: { tags: ['Organizations'], summary: 'Invite member to organization', responses: { '201': { description: 'Invited' } } } },
+    '/agents': {
+      get: { tags: ['Agents'], summary: 'List tenant agents (paginated)', responses: { '200': { description: 'Agents' } } },
+      post: { tags: ['Agents'], summary: 'Create AI agent', responses: { '201': { description: 'Created' } } },
+    },
+    '/agents/{id}': {
+      get: { tags: ['Agents'], summary: 'Get agent details and version history', responses: { '200': { description: 'Agent' } } },
+      patch: { tags: ['Agents'], summary: 'Update agent configuration', responses: { '200': { description: 'Updated' } } },
+      delete: { tags: ['Agents'], summary: 'Soft-delete agent', responses: { '200': { description: 'Deleted' } } },
+    },
+    '/agents/{id}/publish': { post: { tags: ['Agents'], summary: 'Publish immutable agent version & release record', responses: { '200': { description: 'Published' } } } },
+    '/prompts': {
+      get: { tags: ['Prompts'], summary: 'List tenant prompts with version histories', responses: { '200': { description: 'Prompts' } } },
+      post: { tags: ['Prompts'], summary: 'Create prompt with v1 draft', responses: { '201': { description: 'Created' } } },
+    },
+    '/prompts/{promptId}/versions': { post: { tags: ['Prompts'], summary: 'Create new draft prompt version', responses: { '201': { description: 'Created' } } } },
+    '/prompts/{promptId}/versions/{versionId}/publish': { post: { tags: ['Prompts'], summary: 'Approve and publish immutable prompt version', responses: { '200': { description: 'Published' } } } },
+    '/prompts/{promptId}/rollback': { post: { tags: ['Prompts'], summary: 'Rollback prompt to a previous immutable version', responses: { '200': { description: 'Rolled back' } } } },
+    '/prompts/{promptId}/compare': { get: { tags: ['Prompts'], summary: 'Compare two prompt versions', responses: { '200': { description: 'Comparison' } } } },
+    '/tools': {
+      get: { tags: ['Tools'], summary: 'List registered allowlisted tools', responses: { '200': { description: 'Tools' } } },
+      post: { tags: ['Tools'], summary: 'Register versioned tool', responses: { '201': { description: 'Registered' } } },
+    },
+    '/tools/execute': { post: { tags: ['Tools'], summary: 'Execute allowlisted tool with RBAC, schema, and SSRF checks', responses: { '200': { description: 'Executed' } } } },
+    '/workflows': {
+      get: { tags: ['Workflows'], summary: 'List workflow definitions', responses: { '200': { description: 'Workflows' } } },
+      post: { tags: ['Workflows'], summary: 'Create versioned workflow definition', responses: { '201': { description: 'Created' } } },
+    },
+    '/workflows/{id}/execute': { post: { tags: ['Workflows'], summary: 'Execute workflow pipeline', responses: { '201': { description: 'Started' } } } },
+    '/knowledge/sources': {
+      get: { tags: ['Knowledge'], summary: 'List tenant knowledge sources', responses: { '200': { description: 'Sources' } } },
+      post: { tags: ['Knowledge'], summary: 'Create knowledge source', responses: { '201': { description: 'Created' } } },
+    },
+    '/knowledge/documents': {
+      get: { tags: ['Knowledge'], summary: 'List tenant documents and ingestion statuses', responses: { '200': { description: 'Documents' } } },
+      post: { tags: ['Knowledge'], summary: 'Upload, validate, deduplicate, chunk, and index document', responses: { '201': { description: 'Indexed' } } },
+    },
+    '/knowledge/documents/{id}/reindex': { post: { tags: ['Knowledge'], summary: 'Repeatable idempotent document re-indexing', responses: { '200': { description: 'Re-indexed' } } } },
+    '/knowledge/documents/{id}': { delete: { tags: ['Knowledge'], summary: 'Delete document and associated vectors', responses: { '200': { description: 'Deleted' } } } },
+    '/knowledge/retrieve': { post: { tags: ['Knowledge'], summary: 'Tenant-scoped RAG retrieval with citations and trace', responses: { '200': { description: 'Retrieved' } } } },
+    '/executions': {
+      get: { tags: ['Executions'], summary: 'List executions with date/agent/status/user/provider filters', responses: { '200': { description: 'Executions' } } },
+      post: { tags: ['Executions'], summary: 'Start bounded, idempotent multi-step agent execution', responses: { '201': { description: 'Execution trace' } } },
+    },
+    '/executions/{id}': { get: { tags: ['Executions'], summary: 'Inspect full execution trace (steps, events, approvals)', responses: { '200': { description: 'Trace' } } } },
+    '/executions/{id}/cancel': { post: { tags: ['Executions'], summary: 'Cancel active or paused execution', responses: { '200': { description: 'Cancelled' } } } },
+    '/approvals': { get: { tags: ['Approvals'], summary: 'List human approval requests and immutable event histories', responses: { '200': { description: 'Approvals' } } } },
+    '/approvals/{id}/approve': { post: { tags: ['Approvals'], summary: 'Approve sensitive action and resume persisted execution', responses: { '200': { description: 'Approved & resumed' } } } },
+    '/approvals/{id}/reject': { post: { tags: ['Approvals'], summary: 'Reject sensitive action and cancel execution', responses: { '200': { description: 'Rejected' } } } },
+    '/providers': { get: { tags: ['Providers'], summary: 'List AI model providers and tenant configurations', responses: { '200': { description: 'Providers' } } } },
+    '/providers/{providerCode}': { put: { tags: ['Providers'], summary: 'Configure provider, fallback, and AES-256-GCM encrypted key', responses: { '200': { description: 'Configured' } } } },
+    '/usage/summary': { get: { tags: ['Usage & Billing'], summary: 'Organization usage analytics, token stats, and quota status', responses: { '200': { description: 'Summary' } } } },
+    '/usage/quota': { patch: { tags: ['Usage & Billing'], summary: 'Update organization usage limits', responses: { '200': { description: 'Updated' } } } },
+    '/billing': { get: { tags: ['Usage & Billing'], summary: 'Simulated subscription and invoice history', responses: { '200': { description: 'Billing' } } } },
+    '/billing/subscription': { post: { tags: ['Usage & Billing'], summary: 'Change simulated subscription plan', responses: { '200': { description: 'Updated' } } } },
+    '/api-keys': {
+      get: { tags: ['Security'], summary: 'List tenant scoped API keys', responses: { '200': { description: 'API Keys' } } },
+      post: { tags: ['Security'], summary: 'Create scoped API key (plaintext shown once)', responses: { '201': { description: 'Created' } } },
+    },
+    '/api-keys/{id}': { delete: { tags: ['Security'], summary: 'Revoke API key', responses: { '200': { description: 'Revoked' } } } },
+    '/audit-logs': { get: { tags: ['Security'], summary: 'Query organization audit log history', responses: { '200': { description: 'Audit logs' } } } },
+    '/releases': { get: { tags: ['Governance'], summary: 'List reproducible release records', responses: { '200': { description: 'Releases' } } } },
+    '/admin/overview': { get: { tags: ['Platform Admin'], summary: 'Platform-wide metadata and system health (no tenant content)', responses: { '200': { description: 'Overview' } } } },
+  },
+};

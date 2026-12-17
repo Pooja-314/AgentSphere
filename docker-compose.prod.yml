@@ -1,0 +1,15 @@
+# Production-like Docker Compose override
+# Usage: docker compose -f docker-compose.yml -f docker-compose.prod.yml up --build -d
+services:
+  core-api:
+    environment:
+      NODE_ENV: production
+      DATA_BACKEND: prisma
+    ports: []
+
+  frontend:
+    ports: []
+
+  nginx:
+    ports:
+      - "80:80"

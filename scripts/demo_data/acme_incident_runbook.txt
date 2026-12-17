@@ -1,0 +1,12 @@
+ACME ENGINEERING INCIDENT RUNBOOK (SYNTHETIC)
+
+Section A: High Latency Mitigation
+1. Check /health and /ready endpoints on Core API and Inference Gateway.
+2. Verify Redis queue depth and worker consumer heartbeat.
+3. If an external model provider times out (exceeds 15000ms), verify automatic fallback to the offline deterministic mock provider.
+
+Section B: Ticket Escalation Procedure
+When creating an incident ticket via the synthetic_ticket_create tool:
+- Include severity (low, medium, high, critical)
+- Include affected_service
+- Obtain human approval for critical production escalations.

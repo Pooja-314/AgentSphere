@@ -1,0 +1,26 @@
+{
+  "name": "agentsphere",
+  "version": "1.0.0",
+  "private": true,
+  "description": "AgentSphere — Multi-Tenant AI Agent, Knowledge & Workflow Automation Platform",
+  "scripts": {
+    "dev:api": "npm --prefix services/core-api run dev",
+    "dev:worker": "npm --prefix services/core-api run worker",
+    "dev:frontend": "npm --prefix services/frontend run dev",
+    "build:api": "npm --prefix services/core-api run build",
+    "build:frontend": "npm --prefix services/frontend run build",
+    "lint:frontend": "npm --prefix services/frontend run lint",
+    "typecheck:api": "npm --prefix services/core-api run typecheck",
+    "typecheck:frontend": "npm --prefix services/frontend run typecheck",
+    "test:api": "npm --prefix services/core-api test",
+    "test:frontend": "npm --prefix services/frontend test",
+    "test:gateway": "pytest services/inference-gateway/tests -v",
+    "eval:prompts": "python evals/run_evals.py",
+    "prisma:generate": "npm --prefix services/core-api run prisma:generate",
+    "prisma:migrate": "npm --prefix services/core-api run prisma:migrate",
+    "prisma:seed": "npm --prefix services/core-api run prisma:seed",
+    "docker:up": "docker compose up --build -d",
+    "docker:down": "docker compose down",
+    "docker:logs": "docker compose logs -f"
+  }
+}

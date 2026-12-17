@@ -1,0 +1,30 @@
+```mermaid
+flowchart LR
+  User[Enterprise User / Browser] --> Nginx[Nginx Reverse Proxy :8080]
+  Nginx --> Frontend[Next.js 15 App :3000]
+  Nginx --> CoreAPI[Express Core API :4000]
+  CoreAPI --> Postgres[(PostgreSQL 16 + RLS)]
+  CoreAPI --> Redis[(Redis 7 / BullMQ)]
+  Redis --> Worker[BullMQ Worker]
+  CoreAPI --> Gateway[FastAPI Inference & RAG Gateway :8000]
+  Worker --> Gateway
+  Gateway --> Qdrant[(Qdrant Vector DB)]
+  Gateway --> Mock[Offline Deterministic Mock Provider]
+  Gateway -. optional .-> Gemini[Google Gemini API]
+```
+
+```mermaid
+stateDiagram-v2
+  [*] --> CREATED
+  CREATED --> VALIDATING
+  VALIDATING --> QUEUED
+  QUEUED --> RUNNING
+  RUNNING --> WAITING_FOR_APPROVAL : Sensitive Tool Proposed
+  WAITING_FOR_APPROVAL --> RUNNING : Human Approved
+  WAITING_FOR_APPROVAL --> CANCELLED : Rejected or Expired
+  RUNNING --> COMPLETED : Final Response Ready
+  RUNNING --> LIMIT_EXCEEDED : Max Steps / Token Budget Hit
+  RUNNING --> TIMED_OUT : Max Duration Hit
+  RUNNING --> FAILED : Unrecoverable Error
+  RUNNING --> CANCELLED : Operator Cancelled
+```
